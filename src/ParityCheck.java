@@ -1,4 +1,5 @@
 import java.util.ArrayList;
+import java.util.List;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.BufferedWriter;
@@ -46,6 +47,7 @@ public class ParityCheck {
         try (InputStream in = Files.newInputStream(path);
              BufferedWriter writer = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8,
                  StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                    
             fillTable();
             long crc = CRC64_INIT;
             int byteRead;
@@ -58,61 +60,72 @@ public class ParityCheck {
 
 
 
-    static void parityCheck(ArrayList<Integer> array) {
-        //Optional<Byte> result = array.stream().reduce((a, b) -> a ^ b);
-        for (Integer byteValue : array) {
-            int rowParity = Integer.bitCount(byteValue) % 2;
-            System.out.println(rowParity);
+    static List<Integer> parityCheck(ArrayList<Integer> array) {
+        List<Integer> results = new ArrayList<>();
+        for (Integer value : array) {
+            int parity = Integer.bitCount(value) % 2;
+            results.add(parity);
+            System.out.println(parity);
         }
+        return results;
     }
-    static void twoDimensionalParityCheck(ArrayList<Integer> array){
+    
+
+    static List<Integer> twoDimensionalParityCheck(ArrayList<Integer> array) {
+        List<Integer> results = new ArrayList<>();
         int index = 0;
-        int[] rowParity = new int[8];
-        int[] columnParity = new int[8];
         while (index < array.size()) {
+            int[] rowParity = new int[8];
+            int[] columnParity = new int[8];
             Arrays.fill(rowParity, 0);
             Arrays.fill(columnParity, 0);
+            
             for (int byteIndex = 0; byteIndex < 8; byteIndex++) {
-                int currentByte;
-                if (index + byteIndex < array.size()) {
-                    currentByte = array.get(index + byteIndex) & 0xFF;
-                } else {
-                    currentByte = 0;
-                }
-                rowParity[byteIndex] = Integer.bitCount(currentByte) % 2; // просто как в обычном парити чек считаем единицы
+                int currentByte = (index + byteIndex < array.size()) ? (array.get(index + byteIndex) & 0xFF) : 0;
+                rowParity[byteIndex] = Integer.bitCount(currentByte) % 2;
                 for (int bitIndex = 0; bitIndex < 8; bitIndex++) {
-                    columnParity[bitIndex] ^= (currentByte >> bitIndex) & 1; // находим нужный бит по индексу и делаем xor 
+                    columnParity[bitIndex] ^= (currentByte >> bitIndex) & 1;
                 }
             }
+            // Добавляем в результирующий список: сначала 8 row, затем 8 column
+            for (int i = 0; i < 8; i++) results.add(rowParity[i]);
+            for (int i = 0; i < 8; i++) results.add(columnParity[i]);
             System.out.println(Arrays.toString(rowParity));
             System.out.println(Arrays.toString(columnParity));
             index += 8;
         }
+        return results;
     }
 
-    static void parityCheck(Path path) throws IOException {
+    static List<Integer> parityCheck(Path path) throws IOException {
         Path outPath = toOutputPath(path);
+        List<Integer> results = new ArrayList<>();
+        
         try (InputStream in = Files.newInputStream(path);
              BufferedWriter writer = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8,
                  StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
             int byteRead;
             while ((byteRead = in.read()) != -1) {
                 int rowParity = Integer.bitCount(byteRead) % 2;
+                results.add(rowParity);
                 System.out.println(rowParity);
                 writer.write(Integer.toString(rowParity));
                 writer.newLine();
             }
         }
+        
+        return results;
     }
 
-    static void twoDimensionalParityCheck(Path path) throws IOException {
+    static List<Integer> twoDimensionalParityCheck(Path path) throws IOException {
         Path outPath = toOutputPath(path);
-        try (InputStream in = Files.newInputStream(path); // стрим для чтения
+        List<Integer> results = new ArrayList<>();
+        
+        try (InputStream in = Files.newInputStream(path);
              BufferedWriter writer = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8,
-                 StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {  // а это запись
+                 StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
             byte[] buffer = new byte[8];
-            int[] rowParity = new int[8];
-            int[] columnParity = new int[8];
+            
             while (true) {
                 int filled = 0;
                 while (filled < 8) {
@@ -125,8 +138,12 @@ public class ParityCheck {
                 if (filled == 0) {
                     break;
                 }
+                
+                int[] rowParity = new int[8];
+                int[] columnParity = new int[8];
                 Arrays.fill(rowParity, 0);
                 Arrays.fill(columnParity, 0);
+                
                 for (int byteIndex = 0; byteIndex < 8; byteIndex++) {
                     int currentByte = (byteIndex < filled) ? (buffer[byteIndex] & 0xFF) : 0;
                     rowParity[byteIndex] = Integer.bitCount(currentByte) % 2;
@@ -134,19 +151,25 @@ public class ParityCheck {
                         columnParity[bitIndex] ^= (currentByte >> bitIndex) & 1;
                     }
                 }
+                // Добавляем в результирующий список: сначала 8 row, затем 8 column
+                for (int i = 0; i < 8; i++) results.add(rowParity[i]);
+                for (int i = 0; i < 8; i++) results.add(columnParity[i]);
+
                 String rowLine = Arrays.toString(rowParity);
                 String colLine = Arrays.toString(columnParity);
-                System.out.println(rowLine);
-                System.out.println(colLine);
+                //System.out.println(rowLine);
+                //System.out.println(colLine);
                 writer.write(rowLine);
                 writer.newLine();
                 writer.write(colLine);
                 writer.newLine();
+                
                 if (filled < 8) {
                     break;
                 }
             }
         }
+        return results;
     }
 
 

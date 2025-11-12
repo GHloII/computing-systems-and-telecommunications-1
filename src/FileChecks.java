@@ -26,9 +26,32 @@ public class FileChecks {
         return true;
     }
 
-    public static boolean validate(Path path, String display) {
+    public static boolean isValid(Path path, String display) {
         return exists(path, display)
                 && isRegularFile(path, display)
                 && isReadable(path, display);
+    }
+
+    public static boolean isCCSExist(Path path) {
+        Path fileNamePath = path.getFileName();
+        String fileName = fileNamePath.toString();
+        int dot = fileName.lastIndexOf('.');
+        String baseName;
+        if (dot > 0) {
+            baseName = fileName.substring(0, dot);
+        } else {
+            baseName = fileName;
+        }
+
+        String outName = baseName + ".ccs";
+        Path parent = path.getParent();
+        Path outPath;
+        
+        if (parent == null) {
+            outPath = Path.of(outName);
+        } else {
+            outPath = parent.resolve(outName); 
+        }
+        return Files.exists(outPath);
     }
 }
