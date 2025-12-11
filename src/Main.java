@@ -7,81 +7,100 @@ import java.nio.charset.StandardCharsets;
 public class Main {
     public static void main(String[] args) {
         CompletableFuture<Void> init = CompletableFuture.runAsync(ParityCheck::fillTable);
-        System.out.println("Привет! Это консольное приложение для проверки паритетов.");
-        System.out.print("Введите путь к файлу: ");
-
         init.join();
-
-        // System.out.println("Контроль по паритету (побайтово):");
-        // ParityCheck.parityCheck(path);
-
-        // System.out.println("Вертикальный и горизонтальный контроль по паритету
-        // (пакеты по 8 байт):");
-        // ParityCheck.twoDimensionalParityCheck(path);
-
-        System.out.println("CRC64");
-        String text = "987654321";
-        ArrayList<Integer> byteArray = new ArrayList<>();
-        for (byte b : text.getBytes(StandardCharsets.UTF_8)) {
-            byteArray.add(b & 0xFF);
-        }
-        long crcResult = ParityCheck.crc64Iso(byteArray);
-        System.out.println("CRC64 Result (hex): " + String.format("0x%016X", crcResult));
+        Menu();
     }
 
     private static void dataIntegrityCheckWrite(Path path) { // TODO сделать чтобы оно и проверки возвращали линкед лист
                                                              // и потом проверять исходя из этой функции
-        System.out.print(
-                """
-                        Введите способ проверки
-                        1 - по паритету
-                        2 - по вертикальному и горизонтальному паритету
-                        3 - по CRC64
-                        :
-                        """);
-        while (true) {
-            int answer = ProgramInputOutput.InputNumFromSTDIN();
-            try {
-                switch (answer) {
-                    case 1:
-                        ParityCheck.parityCheck(path);
-                        return;
-                    case 2:
-                        ParityCheck.twoDimensionalParityCheck(path);
-                        return;
-                    case 3:
-                        ParityCheck.crc64Iso(path);
-                        return;
-                    default:
-                        System.out.println("Неверный ввод");
-                        break;
+        long start = System.nanoTime();
+        try {
+            // CRC64 считаем в отдельном потоке, пока основной считает паритеты.
+            CompletableFuture<Long> crcFuture = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ParityCheck.crc64IsoFile(path);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
                 }
-            } catch (Exception e) {
-                System.out.println(e.getMessage());
-            }
+            });
+
+            ParityCheck.parityCheck(path);
+            ParityCheck.twoDimensionalParityCheck(path);
+
+            long crc = crcFuture.join();
+            ParityCheck.writeCrc64Section(path, crc);
+        } catch (Exception e) {
+            System.out.println(e.getMessage());
+        } finally {
+            long end = System.nanoTime();
+            long millis = (end - start) / 1_000_000L;
+            System.out.println("Время записи всех проверок: " + millis + " мс");
+        }
+    }
+
+    private static void dataIntegrityCheckRead(Path path) {
+        long start = System.nanoTime();
+        try {
+            ParityCheck.verifyParity(path);
+            ParityCheck.verifyTwoDimensionalParity(path);
+            ParityCheck.verifyCrc64(path);
+        } catch (Exception e) {
+            System.out.println(e.getMessage());
+        } finally {
+            long end = System.nanoTime();
+            long millis = (end - start) / 1_000_000L;
+            System.out.println("Время проверки всех проверок: " + millis + " мс");
         }
     }
 
     public static void Menu() {
-        boolean exit = false;
-        // show greets
+        while (true) {
+            System.out.print(
+                    """
+                            Выберите действие
+                            1 - запустить проверки для файла
+                            2 - отладочная запись (читаемый формат)
+                            3 - выйти из программы
+                            4 - запустить встроенные тесты
+                            :
+                            """);
+            int answer = ProgramInputOutput.InputNumFromSTDIN();
+            switch (answer) {
+                case 1:
+                    runForSingleFile();
+                    break;
+                case 2:
+                    runDebugForSingleFile();
+                    break;
+                case 3:
+                    return;
+                case 4:
+                    ParityCheckSelfTests.run();
+                    break;
+                default:
+                    System.out.println("Неверный ввод");
+                    break;
+            }
+        }
+    }
+
+    private static void runForSingleFile() {
         System.out.print("Введите путь к файлу: ");
         Path path = ProgramInputOutput.InputPathFromSTDIN();
 
         if (FileChecks.isCCSExist(path)) {
             System.out.println("Контрольная сумма для этого файла уже существует");
             while (true) {
-                System.out.println("Хотите\n1 - перезаписать\n2 - проверить\n3 - выйти");
+                System.out.println("Хотите\n1 - перезаписать\n2 - проверить\n3 - вернуться в главное меню");
                 int answer = ProgramInputOutput.InputNumFromSTDIN();
                 switch (answer) {
                     case 1:
                         dataIntegrityCheckWrite(path);
                         return;
                     case 2:
-                        // dataIntegrityCheckRead(path);
+                        dataIntegrityCheckRead(path);
                         return;
                     case 3:
-                        exit = true;
                         return;
                     default:
                         System.out.println("Неверный ввод");
@@ -89,10 +108,21 @@ public class Main {
                 }
             }
         }
-        if (exit)
-            return;
 
         dataIntegrityCheckWrite(path);
+    }
+
+    private static void runDebugForSingleFile() {
+        System.out.print("Введите путь к файлу: ");
+        Path path = ProgramInputOutput.InputPathFromSTDIN();
+        try {
+            // В отладочном режиме пишем только отдельный debug-файл <basename>-debug.ccs
+            // с читаемыми секциями PARITY_DEBUG и TWO_DIM_DEBUG.
+            ParityCheck.parityCheckDebug(path);
+            ParityCheck.twoDimensionalParityCheckDebug(path);
+        } catch (Exception e) {
+            System.out.println(e.getMessage());
+        }
     }
 
 }
